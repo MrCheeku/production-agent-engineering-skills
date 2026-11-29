@@ -53,6 +53,32 @@ def test_repository_validation_handles_missing_and_empty_skill_directories(
     assert validate_repository(tmp_path) == ["No skills/*/SKILL.md files found"]
 
 
+def test_validator_rejects_blank_frontmatter_values() -> None:
+    content = complete_skill()
+    content = content.replace("name: demo", "name: ''")
+    content = content.replace('description: "Demo skill"', 'description: ""')
+    content = content.replace("version: 1.0.0", "version: '   '")
+
+    errors = validate_skill_text(content)
+    assert set(errors) == {
+        "SKILL.md: missing frontmatter field 'name'",
+        "SKILL.md: missing frontmatter field 'description'",
+        "SKILL.md: missing frontmatter field 'version'",
+    }
+
+
+def test_repository_validation_accepts_matching_single_quoted_name(
+    tmp_path: Path,
+) -> None:
+    skill_dir = tmp_path / "skills" / "expected-name"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        complete_skill(name="'expected-name'"), encoding="utf-8"
+    )
+
+    assert validate_repository(tmp_path) == []
+
+
 def test_repository_validation_checks_frontmatter_directory_name(tmp_path: Path) -> None:
     skill_dir = tmp_path / "skills" / "expected-name"
     skill_dir.mkdir(parents=True)
