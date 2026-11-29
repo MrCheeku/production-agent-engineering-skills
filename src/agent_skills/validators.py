@@ -93,12 +93,10 @@ def generate_skill_index(root: Path) -> Path:
         if not match:
             continue
         metadata = match.group(1)
-        name = re.search(r"^name:\s*(.+)$", metadata, re.MULTILINE)
-        description = re.search(
-            r'^description:\s*"?(.*?)"?$', metadata, re.MULTILINE
-        )
-        if name and description:
-            rows.append((name.group(1).strip().strip('"'), description.group(1).strip()))
+        name = _frontmatter_value(metadata, "name")
+        description = _frontmatter_value(metadata, "description")
+        if name is not None and description is not None:
+            rows.append((name, description))
     output = root / "skills" / "INDEX.md"
     body = "# Skill index\n\nThese skills use portable Markdown and YAML frontmatter.\n\n"
     body += "| Skill | Description |\n|---|---|\n"
