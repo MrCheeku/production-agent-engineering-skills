@@ -21,7 +21,7 @@ def _frontmatter_value(metadata: str, key: str) -> str | None:
     if not match:
         return None
     value = match.group(1).strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {"\\\"","'"}:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in (chr(34), chr(39)):
         value = value[1:-1].strip()
     return value or None
 
