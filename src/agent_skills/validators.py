@@ -15,6 +15,17 @@ LINK_PATTERN = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 META_PATTERN = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.DOTALL)
 
 
+def _frontmatter_value(metadata: str, key: str) -> str | None:
+    """Return a non-empty scalar value, unquoting simple YAML strings."""
+    match = re.search(rf"^{re.escape(key)}:\s*(.*?)\s*$", metadata, re.MULTILINE)
+    if not match:
+        return None
+    value = match.group(1).strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+        value = value[1:-1].strip()
+    return value or None
+
+
 def validate_skill_text(text: str, source: Path | str = Path("SKILL.md")) -> list[str]:
     errors: list[str] = []
     label = str(source)
@@ -23,7 +34,7 @@ def validate_skill_text(text: str, source: Path | str = Path("SKILL.md")) -> lis
         return [f"{label}: missing YAML frontmatter"]
     metadata = match.group(1)
     for key in ("name", "description", "version"):
-        if not re.search(rf"^{key}:\s*.+$", metadata, re.MULTILINE):
+        if _frontmatter_value(metadata, key) is None:
             errors.append(f"{label}: missing frontmatter field '{key}'")
     for heading in REQUIRED_HEADINGS:
         if heading not in text:
@@ -44,8 +55,8 @@ def validate_repository(root: Path) -> list[str]:
         errors.extend(validate_skill_text(content, path.relative_to(root)))
         match = META_PATTERN.match(content)
         if match:
-            name = re.search(r"^name:\s*(.+)$", match.group(1), re.MULTILINE)
-            if name and name.group(1).strip().strip('"') != path.parent.name:
+            name = _frontmatter_value(match.group(1), "name")
+            if name is not None and name != path.parent.name:
                 errors.append(
                     f"{path.relative_to(root)}: frontmatter name does not match directory"
                 )
@@ -82,12 +93,10 @@ def generate_skill_index(root: Path) -> Path:
         if not match:
             continue
         metadata = match.group(1)
-        name = re.search(r"^name:\s*(.+)$", metadata, re.MULTILINE)
-        description = re.search(
-            r'^description:\s*"?(.*?)"?$', metadata, re.MULTILINE
-        )
-        if name and description:
-            rows.append((name.group(1).strip().strip('"'), description.group(1).strip()))
+        name = _frontmatter_value(metadata, "name")
+        description = _frontmatter_value(metadata, "description")
+        if name is not None and description is not None:
+            rows.append((name, description))
     output = root / "skills" / "INDEX.md"
     body = "# Skill index\n\nThese skills use portable Markdown and YAML frontmatter.\n\n"
     body += "| Skill | Description |\n|---|---|\n"

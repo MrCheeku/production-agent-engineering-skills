@@ -53,6 +53,32 @@ def test_repository_validation_handles_missing_and_empty_skill_directories(
     assert validate_repository(tmp_path) == ["No skills/*/SKILL.md files found"]
 
 
+def test_validator_rejects_blank_frontmatter_values() -> None:
+    content = complete_skill()
+    content = content.replace("name: demo", "name: ''")
+    content = content.replace('description: "Demo skill"', 'description: ""')
+    content = content.replace("version: 1.0.0", "version: '   '")
+
+    errors = validate_skill_text(content)
+    assert set(errors) == {
+        "SKILL.md: missing frontmatter field 'name'",
+        "SKILL.md: missing frontmatter field 'description'",
+        "SKILL.md: missing frontmatter field 'version'",
+    }
+
+
+def test_repository_validation_accepts_matching_single_quoted_name(
+    tmp_path: Path,
+) -> None:
+    skill_dir = tmp_path / "skills" / "expected-name"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        complete_skill(name="'expected-name'"), encoding="utf-8"
+    )
+
+    assert validate_repository(tmp_path) == []
+
+
 def test_repository_validation_checks_frontmatter_directory_name(tmp_path: Path) -> None:
     skill_dir = tmp_path / "skills" / "expected-name"
     skill_dir.mkdir(parents=True)
@@ -90,6 +116,23 @@ def test_link_checker_ignores_generated_dependency_directories(tmp_path: Path) -
             "[missing](missing.md)", encoding="utf-8"
         )
     assert check_local_markdown_links(tmp_path) == []
+
+
+def test_skill_index_normalizes_single_quoted_metadata(tmp_path: Path) -> None:
+    skill_dir = tmp_path / "skills" / "quoted-skill"
+    skill_dir.mkdir(parents=True)
+    content = complete_skill("quoted-skill", "A single-quoted description")
+    content = content.replace(
+        'description: "A single-quoted description"',
+        "description: 'A single-quoted description'",
+    )
+    (skill_dir / "SKILL.md").write_text(content, encoding="utf-8")
+
+    output = generate_skill_index(tmp_path)
+    result = output.read_text(encoding="utf-8")
+    assert "[quoted-skill]" in result
+    assert "A single-quoted description" in result
+    assert "'A single-quoted description'" not in result
 
 
 def test_skill_index_is_sorted_and_skips_invalid_metadata(tmp_path: Path) -> None:
