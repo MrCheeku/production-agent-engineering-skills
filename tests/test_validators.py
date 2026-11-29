@@ -118,6 +118,23 @@ def test_link_checker_ignores_generated_dependency_directories(tmp_path: Path) -
     assert check_local_markdown_links(tmp_path) == []
 
 
+def test_skill_index_normalizes_single_quoted_metadata(tmp_path: Path) -> None:
+    skill_dir = tmp_path / "skills" / "quoted-skill"
+    skill_dir.mkdir(parents=True)
+    content = complete_skill("quoted-skill", "A single-quoted description")
+    content = content.replace(
+        'description: "A single-quoted description"',
+        "description: 'A single-quoted description'",
+    )
+    (skill_dir / "SKILL.md").write_text(content, encoding="utf-8")
+
+    output = generate_skill_index(tmp_path)
+    result = output.read_text(encoding="utf-8")
+    assert "[quoted-skill]" in result
+    assert "A single-quoted description" in result
+    assert "'A single-quoted description'" not in result
+
+
 def test_skill_index_is_sorted_and_skips_invalid_metadata(tmp_path: Path) -> None:
     skills = tmp_path / "skills"
     for slug, content in (
