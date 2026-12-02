@@ -3,7 +3,7 @@
 These portable Markdown skills include YAML frontmatter. Read the complete SKILL.md before applying a workflow.
 
 | Skill | Description |
-|---|---|
+| --- | --- |
 | [software-architecture](./software-architecture/SKILL.md) | Design modular, testable systems with explicit boundaries, documented decisions, and operational constraints. |
 | [python-engineering](./python-engineering/SKILL.md) | Build maintainable Python packages, services, and CLIs with typing, packaging, testing, and observability. |
 | [ai-application-development](./ai-application-development/SKILL.md) | Engineer reliable model-powered applications with schemas, streaming, provider adapters, and measurable quality. |

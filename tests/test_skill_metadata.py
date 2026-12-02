@@ -10,4 +10,4 @@ def test_all_skills_have_required_metadata_and_sections() -> None:
     assert paths
     for path in paths:
         errors = validate_skill_text(path.read_text(encoding="utf-8"), path)
-        assert not errors, "\n".join(errors)
+        assert not errors, "\\n".join(errors)
