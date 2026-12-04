@@ -153,3 +153,15 @@ def test_skill_index_is_sorted_and_skips_invalid_metadata(tmp_path: Path) -> Non
     assert "First skill" in result
     assert "Last skill" in result
     assert "invalid" not in result
+
+
+def test_link_checker_resolves_url_encoded_local_filenames(tmp_path: Path) -> None:
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "release notes.md").write_text(
+        "# Release notes\n", encoding="utf-8"
+    )
+    (tmp_path / "README.md").write_text(
+        "[release notes](docs/release%20notes.md)", encoding="utf-8"
+    )
+
+    assert check_local_markdown_links(tmp_path) == []
