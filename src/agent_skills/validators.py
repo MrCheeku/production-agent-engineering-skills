@@ -43,25 +43,42 @@ def validate_skill_text(text: str, source: Path | str = Path("SKILL.md")) -> lis
 
 
 def validate_repository(root: Path) -> list[str]:
-    skill_root = root / "skills"
+    repository_root = root.resolve()
+    skill_root = repository_root / "skills"
+    if skill_root.is_symlink():
+        return ["Skills directory cannot be a symbolic link."]
     if not skill_root.is_dir():
         return [f"Missing skills directory: {skill_root}"]
+
     paths = sorted(skill_root.glob("*/SKILL.md"))
     if not paths:
         return ["No skills/*/SKILL.md files found"]
+
     errors: list[str] = []
     for path in paths:
-        content = path.read_text(encoding="utf-8")
-        errors.extend(validate_skill_text(content, path.relative_to(root)))
+        relative = path.relative_to(repository_root)
+        if path.parent.is_symlink() or path.is_symlink():
+            errors.append(f"{relative}: skill paths cannot contain symbolic links")
+            continue
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(repository_root)
+            if not resolved.is_file():
+                raise ValueError("expected a regular file")
+            content = resolved.read_text(encoding="utf-8")
+        except (OSError, RuntimeError, ValueError) as exc:
+            errors.append(f"{relative}: skill file cannot be safely read: {exc}")
+            continue
+
+        errors.extend(validate_skill_text(content, relative))
         match = META_PATTERN.match(content)
         if match:
             name = _frontmatter_value(match.group(1), "name")
             if name is not None and name != path.parent.name:
                 errors.append(
-                    f"{path.relative_to(root)}: frontmatter name does not match directory"
+                    f"{relative}: frontmatter name does not match directory"
                 )
     return errors
-
 
 def check_local_markdown_links(root: Path) -> list[str]:
     """Check local links without allowing paths to escape the repository."""
