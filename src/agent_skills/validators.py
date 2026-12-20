@@ -175,7 +175,11 @@ def generate_skill_index(root: Path) -> Path:
     body = "# Skill index\\n\\nThese skills use portable Markdown and YAML frontmatter.\\n\\n"
     body += "| Skill | Description |\\n|---|---|\\n"
     for directory_name, display_name, description in rows:
-        safe_label = display_name.replace("\\\\", "\\\\\\\\").replace("[", "\\\\[").replace("]", "\\\\]")
+        safe_label = (
+            display_name.replace("\\\\", "\\\\\\\\")
+            .replace("[", "\\\\[")
+            .replace("]", "\\\\]")
+        )
         safe_description = (
             description.replace("\\\\", "\\\\\\\\")
             .replace("\\r\\n", " ")
