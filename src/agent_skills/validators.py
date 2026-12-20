@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import re
+import tempfile
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
@@ -190,13 +192,37 @@ def generate_skill_index(root: Path) -> Path:
     if output.is_symlink():
         raise ValueError("Skill index cannot be a symbolic link.")
 
-    body = "# Skill index\n\nThese skills use portable Markdown and YAML frontmatter.\n\n"
-    body += "| Skill | Description |\n|---|---|\n"
+    body = "# Skill index\\n\\nThese skills use portable Markdown and YAML frontmatter.\\n\\n"
+    body += "| Skill | Description |\\n|---|---|\\n"
     for directory_name, display_name, description in rows:
         safe_label = _escape_markdown_link_label(display_name)
         safe_description = _escape_markdown_table_cell(description)
         target = quote(directory_name, safe="-_.")
-        body += f"| [{safe_label}](./{target}/SKILL.md) | {safe_description} |\n"
+        body += f"| [{safe_label}](./{target}/SKILL.md) | {safe_description} |\\n"
 
-    output.write_text(body, encoding="utf-8")
+    # Publish with an atomic replacement so interrupted writes never leave a
+    # truncated index visible to readers.
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=skill_root,
+            prefix=".INDEX.md.",
+            suffix=".tmp",
+            delete=False,
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            temporary.write(body)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+
+        if output.is_symlink():
+            raise ValueError("Skill index cannot be a symbolic link.")
+        os.replace(temporary_path, output)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
     return output
