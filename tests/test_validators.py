@@ -218,3 +218,40 @@ def test_link_checker_ignores_empty_destinations_safely(tmp_path: Path) -> None:
 
     assert check_local_markdown_links(repository) == []
 
+def test_repository_validator_rejects_skills_directory_symlink(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    outside = tmp_path / "outside-skills"
+    outside.mkdir()
+    (outside / "demo").mkdir()
+    (outside / "demo" / "SKILL.md").write_text(
+        complete_skill("demo"), encoding="utf-8"
+    )
+    try:
+        (repository / "skills").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    assert validate_repository(repository) == [
+        "Skills directory cannot be a symbolic link."
+    ]
+
+
+def test_repository_validator_rejects_symlinked_skill_file(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    skill_dir = repository / "skills" / "demo"
+    skill_dir.mkdir(parents=True)
+    outside = tmp_path / "outside-skill.md"
+    outside.write_text(complete_skill("demo"), encoding="utf-8")
+    try:
+        (skill_dir / "SKILL.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    errors = validate_repository(repository)
+    assert errors and "symbolic links" in errors[0]
+
