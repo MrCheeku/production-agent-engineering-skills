@@ -165,3 +165,56 @@ def test_link_checker_resolves_url_encoded_local_filenames(tmp_path: Path) -> No
     )
 
     assert check_local_markdown_links(tmp_path) == []
+
+def test_link_checker_rejects_existing_targets_outside_repository(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    outside = tmp_path / "outside.md"
+    outside.write_text("# External file\n", encoding="utf-8")
+    (repository / "README.md").write_text(
+        "[outside](../outside.md)", encoding="utf-8"
+    )
+
+    errors = check_local_markdown_links(repository)
+    assert errors and "escapes repository root" in errors[0]
+
+
+def test_link_checker_rejects_symlink_targets_outside_repository(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    docs = repository / "docs"
+    docs.mkdir(parents=True)
+    outside = tmp_path / "outside.md"
+    outside.write_text("# External file\n", encoding="utf-8")
+    try:
+        (docs / "external.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    (repository / "README.md").write_text(
+        "[outside](docs/external.md)", encoding="utf-8"
+    )
+    errors = check_local_markdown_links(repository)
+    assert errors and "escapes repository root" in errors[0]
+
+
+def test_link_checker_supports_angle_bracket_paths_with_spaces(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    docs = repository / "docs"
+    docs.mkdir(parents=True)
+    (docs / "release notes.md").write_text("# Release notes\n", encoding="utf-8")
+    (repository / "README.md").write_text(
+        "[release notes](<docs/release notes.md>)", encoding="utf-8"
+    )
+
+    assert check_local_markdown_links(repository) == []
+
+
+def test_link_checker_ignores_empty_destinations_safely(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    (repository / "README.md").write_text("[empty](   )", encoding="utf-8")
+
+    assert check_local_markdown_links(repository) == []
+
