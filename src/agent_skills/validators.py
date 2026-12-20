@@ -64,27 +64,63 @@ def validate_repository(root: Path) -> list[str]:
 
 
 def check_local_markdown_links(root: Path) -> list[str]:
+    """Check local links without allowing paths to escape the repository."""
+    repository_root = root.resolve()
     errors: list[str] = []
     ignored_directories = {".git", ".venv", "node_modules"}
-    for markdown in root.rglob("*.md"):
-        if any(part in ignored_directories for part in markdown.parts):
+
+    for markdown in repository_root.rglob("*.md"):
+        relative_markdown = markdown.relative_to(repository_root)
+        if any(part in ignored_directories for part in relative_markdown.parts):
             continue
-        content = markdown.read_text(encoding="utf-8")
+
+        try:
+            markdown_file = markdown.resolve(strict=True)
+            markdown_file.relative_to(repository_root)
+            content = markdown_file.read_text(encoding="utf-8")
+        except (OSError, RuntimeError, ValueError) as exc:
+            errors.append(
+                f"{relative_markdown}: Markdown file cannot be safely read: {exc}"
+            )
+            continue
+
         for raw in LINK_PATTERN.findall(content):
-            target = raw.strip().split()[0].strip("<>")
-            parsed = urlparse(target)
-            if parsed.scheme or target.startswith("#"):
+            raw_target = raw.strip()
+            if not raw_target:
                 continue
+
+            # Markdown permits angle-bracket destinations containing spaces.
+            if raw_target.startswith("<") and ">" in raw_target:
+                target = raw_target[1 : raw_target.index(">")]
+            else:
+                target = raw_target.split(maxsplit=1)[0]
+
+            if not target or target.startswith("#"):
+                continue
+
+            parsed = urlparse(target)
+            if parsed.scheme or parsed.netloc:
+                continue
+
             path_part = unquote(parsed.path)
             if not path_part:
                 continue
-            candidate = (markdown.parent / path_part).resolve()
+
+            candidate = (markdown_file.parent / path_part).resolve()
+            try:
+                candidate.relative_to(repository_root)
+            except ValueError:
+                errors.append(
+                    f"{relative_markdown}: local link escapes repository root '{target}'"
+                )
+                continue
+
             if not candidate.exists():
                 errors.append(
-                    f"{markdown.relative_to(root)}: broken local link '{target}'"
+                    f"{relative_markdown}: broken local link '{target}'"
                 )
-    return errors
 
+    return errors
 
 def generate_skill_index(root: Path) -> Path:
     rows: list[tuple[str, str]] = []
