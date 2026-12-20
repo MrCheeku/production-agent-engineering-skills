@@ -165,3 +165,177 @@ def test_link_checker_resolves_url_encoded_local_filenames(tmp_path: Path) -> No
     )
 
     assert check_local_markdown_links(tmp_path) == []
+
+def test_link_checker_rejects_existing_targets_outside_repository(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    outside = tmp_path / "outside.md"
+    outside.write_text("# External file\n", encoding="utf-8")
+    (repository / "README.md").write_text(
+        "[outside](../outside.md)", encoding="utf-8"
+    )
+
+    errors = check_local_markdown_links(repository)
+    assert errors and "escapes repository root" in errors[0]
+
+
+def test_link_checker_rejects_symlink_targets_outside_repository(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    docs = repository / "docs"
+    docs.mkdir(parents=True)
+    outside = tmp_path / "outside.md"
+    outside.write_text("# External file\n", encoding="utf-8")
+    try:
+        (docs / "external.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    (repository / "README.md").write_text(
+        "[outside](docs/external.md)", encoding="utf-8"
+    )
+    errors = check_local_markdown_links(repository)
+    assert errors and "escapes repository root" in errors[0]
+
+
+def test_link_checker_supports_angle_bracket_paths_with_spaces(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    docs = repository / "docs"
+    docs.mkdir(parents=True)
+    (docs / "release notes.md").write_text("# Release notes\n", encoding="utf-8")
+    (repository / "README.md").write_text(
+        "[release notes](<docs/release notes.md>)", encoding="utf-8"
+    )
+
+    assert check_local_markdown_links(repository) == []
+
+
+def test_link_checker_ignores_empty_destinations_safely(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    (repository / "README.md").write_text("[empty](   )", encoding="utf-8")
+
+    assert check_local_markdown_links(repository) == []
+
+def test_repository_validator_rejects_skills_directory_symlink(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    repository.mkdir()
+    outside = tmp_path / "outside-skills"
+    outside.mkdir()
+    (outside / "demo").mkdir()
+    (outside / "demo" / "SKILL.md").write_text(
+        complete_skill("demo"), encoding="utf-8"
+    )
+    try:
+        (repository / "skills").symlink_to(outside, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    assert validate_repository(repository) == [
+        "Skills directory cannot be a symbolic link."
+    ]
+
+
+def test_repository_validator_rejects_symlinked_skill_file(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    skill_dir = repository / "skills" / "demo"
+    skill_dir.mkdir(parents=True)
+    outside = tmp_path / "outside-skill.md"
+    outside.write_text(complete_skill("demo"), encoding="utf-8")
+    try:
+        (skill_dir / "SKILL.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    errors = validate_repository(repository)
+    assert errors and "symbolic links" in errors[0]
+
+def test_skill_index_rejects_symlinked_skill_file(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    skill_dir = repository / "skills" / "demo"
+    skill_dir.mkdir(parents=True)
+    outside = tmp_path / "outside-skill.md"
+    outside.write_text(complete_skill("demo"), encoding="utf-8")
+    try:
+        (skill_dir / "SKILL.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="symbolic links"):
+        generate_skill_index(repository)
+
+
+def test_skill_index_rejects_symlinked_output_file(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    skills = repository / "skills"
+    (skills / "demo").mkdir(parents=True)
+    (skills / "demo" / "SKILL.md").write_text(
+        complete_skill("demo"), encoding="utf-8"
+    )
+    outside = tmp_path / "outside-index.md"
+    outside.write_text("keep me", encoding="utf-8")
+    try:
+        (skills / "INDEX.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="index cannot be a symbolic link"):
+        generate_skill_index(repository)
+    assert outside.read_text(encoding="utf-8") == "keep me"
+
+def test_skill_index_escapes_table_pipes_and_url_encodes_directory_names(
+    tmp_path: Path,
+) -> None:
+    skill_name = "my skill [pro]"
+    skill_dir = tmp_path / "skills" / skill_name
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        complete_skill(skill_name, "Research | verify | report"),
+        encoding="utf-8",
+    )
+
+    output = generate_skill_index(tmp_path)
+    result = output.read_text(encoding="utf-8")
+
+    assert "./my%20skill%20%5Bpro%5D/SKILL.md" in result
+    assert r"[my skill \[pro\]]" in result
+    assert r"Research \| verify \| report" in result
+
+
+def test_skill_index_generation_is_atomic_on_replace_failure(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    skill_dir = tmp_path / "skills" / "demo"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(complete_skill(), encoding="utf-8")
+
+    output = tmp_path / "skills" / "INDEX.md"
+    output.write_text("previous complete index\\n", encoding="utf-8")
+
+    def fail_replace(_source, _destination) -> None:
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr("agent_skills.validators.os.replace", fail_replace)
+
+    import pytest
+
+    with pytest.raises(OSError, match="simulated replace failure"):
+        generate_skill_index(tmp_path)
+
+    assert output.read_text(encoding="utf-8") == "previous complete index\\n"
+    assert list((tmp_path / "skills").glob(".INDEX.md.*.tmp")) == []
+
