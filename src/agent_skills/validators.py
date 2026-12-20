@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 REQUIRED_HEADINGS = (
     "## Purpose", "## Activation", "## Required tools and inputs",
@@ -140,13 +140,13 @@ def check_local_markdown_links(root: Path) -> list[str]:
     return errors
 
 def generate_skill_index(root: Path) -> Path:
-    """Build the index only from regular skill files inside the repository."""
+    """Build a valid Markdown index from regular skill files inside the repository."""
     repository_root = root.resolve()
     skill_root = repository_root / "skills"
     if skill_root.is_symlink() or not skill_root.is_dir():
         raise ValueError("Skills directory must be a regular directory inside the repository.")
 
-    rows: list[tuple[str, str]] = []
+    rows: list[tuple[str, str, str]] = []
     for path in sorted(skill_root.glob("*/SKILL.md")):
         if path.parent.is_symlink() or path.is_symlink():
             raise ValueError(f"Skill paths cannot contain symbolic links: {path}")
@@ -166,16 +166,25 @@ def generate_skill_index(root: Path) -> Path:
         name = _frontmatter_value(metadata, "name")
         description = _frontmatter_value(metadata, "description")
         if name is not None and description is not None:
-            rows.append((name, description))
+            rows.append((path.parent.name, name, description))
 
     output = skill_root / "INDEX.md"
     if output.is_symlink():
         raise ValueError("Skill index cannot be a symbolic link.")
+
     body = "# Skill index\\n\\nThese skills use portable Markdown and YAML frontmatter.\\n\\n"
     body += "| Skill | Description |\\n|---|---|\\n"
-    body += "".join(
-        f"| [{slug}](./{slug}/SKILL.md) | {description} |\\n"
-        for slug, description in rows
-    )
+    for directory_name, display_name, description in rows:
+        safe_label = display_name.replace("\\\\", "\\\\\\\\").replace("[", "\\\\[").replace("]", "\\\\]")
+        safe_description = (
+            description.replace("\\\\", "\\\\\\\\")
+            .replace("\\r\\n", " ")
+            .replace("\\r", " ")
+            .replace("\\n", " ")
+            .replace("|", "\\\\|")
+        )
+        target = quote(directory_name, safe="-_.")
+        body += f"| [{safe_label}](./{target}/SKILL.md) | {safe_description} |\\n"
+
     output.write_text(body, encoding="utf-8")
     return output
