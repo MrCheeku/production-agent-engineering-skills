@@ -139,6 +139,24 @@ def check_local_markdown_links(root: Path) -> list[str]:
 
     return errors
 
+def _escape_markdown_link_label(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\")
+        .replace("[", "\\[")
+        .replace("]", "\\]")
+    )
+
+
+def _escape_markdown_table_cell(value: str) -> str:
+    return (
+        value.replace("\\", "\\\\")
+        .replace("\r\n", " ")
+        .replace("\r", " ")
+        .replace("\n", " ")
+        .replace("|", "\\|")
+    )
+
+
 def generate_skill_index(root: Path) -> Path:
     """Build a valid Markdown index from regular skill files inside the repository."""
     repository_root = root.resolve()
@@ -172,23 +190,13 @@ def generate_skill_index(root: Path) -> Path:
     if output.is_symlink():
         raise ValueError("Skill index cannot be a symbolic link.")
 
-    body = "# Skill index\\n\\nThese skills use portable Markdown and YAML frontmatter.\\n\\n"
-    body += "| Skill | Description |\\n|---|---|\\n"
+    body = "# Skill index\n\nThese skills use portable Markdown and YAML frontmatter.\n\n"
+    body += "| Skill | Description |\n|---|---|\n"
     for directory_name, display_name, description in rows:
-        safe_label = (
-            display_name.replace("\\\\", "\\\\\\\\")
-            .replace("[", "\\\\[")
-            .replace("]", "\\\\]")
-        )
-        safe_description = (
-            description.replace("\\\\", "\\\\\\\\")
-            .replace("\\r\\n", " ")
-            .replace("\\r", " ")
-            .replace("\\n", " ")
-            .replace("|", "\\\\|")
-        )
+        safe_label = _escape_markdown_link_label(display_name)
+        safe_description = _escape_markdown_table_cell(description)
         target = quote(directory_name, safe="-_.")
-        body += f"| [{safe_label}](./{target}/SKILL.md) | {safe_description} |\\n"
+        body += f"| [{safe_label}](./{target}/SKILL.md) | {safe_description} |\n"
 
     output.write_text(body, encoding="utf-8")
     return output
