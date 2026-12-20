@@ -140,9 +140,26 @@ def check_local_markdown_links(root: Path) -> list[str]:
     return errors
 
 def generate_skill_index(root: Path) -> Path:
+    """Build the index only from regular skill files inside the repository."""
+    repository_root = root.resolve()
+    skill_root = repository_root / "skills"
+    if skill_root.is_symlink() or not skill_root.is_dir():
+        raise ValueError("Skills directory must be a regular directory inside the repository.")
+
     rows: list[tuple[str, str]] = []
-    for path in sorted((root / "skills").glob("*/SKILL.md")):
-        match = META_PATTERN.match(path.read_text(encoding="utf-8"))
+    for path in sorted(skill_root.glob("*/SKILL.md")):
+        if path.parent.is_symlink() or path.is_symlink():
+            raise ValueError(f"Skill paths cannot contain symbolic links: {path}")
+        try:
+            resolved = path.resolve(strict=True)
+            resolved.relative_to(repository_root)
+            if not resolved.is_file():
+                raise ValueError("expected a regular file")
+            content = resolved.read_text(encoding="utf-8")
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise ValueError(f"Cannot safely read skill file {path}: {exc}") from exc
+
+        match = META_PATTERN.match(content)
         if not match:
             continue
         metadata = match.group(1)
@@ -150,11 +167,14 @@ def generate_skill_index(root: Path) -> Path:
         description = _frontmatter_value(metadata, "description")
         if name is not None and description is not None:
             rows.append((name, description))
-    output = root / "skills" / "INDEX.md"
-    body = "# Skill index\n\nThese skills use portable Markdown and YAML frontmatter.\n\n"
-    body += "| Skill | Description |\n|---|---|\n"
+
+    output = skill_root / "INDEX.md"
+    if output.is_symlink():
+        raise ValueError("Skill index cannot be a symbolic link.")
+    body = "# Skill index\\n\\nThese skills use portable Markdown and YAML frontmatter.\\n\\n"
+    body += "| Skill | Description |\\n|---|---|\\n"
     body += "".join(
-        f"| [{slug}](./{slug}/SKILL.md) | {description} |\n"
+        f"| [{slug}](./{slug}/SKILL.md) | {description} |\\n"
         for slug, description in rows
     )
     output.write_text(body, encoding="utf-8")
