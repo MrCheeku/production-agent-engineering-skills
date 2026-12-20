@@ -255,3 +255,44 @@ def test_repository_validator_rejects_symlinked_skill_file(tmp_path: Path) -> No
     errors = validate_repository(repository)
     assert errors and "symbolic links" in errors[0]
 
+def test_skill_index_rejects_symlinked_skill_file(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    skill_dir = repository / "skills" / "demo"
+    skill_dir.mkdir(parents=True)
+    outside = tmp_path / "outside-skill.md"
+    outside.write_text(complete_skill("demo"), encoding="utf-8")
+    try:
+        (skill_dir / "SKILL.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="symbolic links"):
+        generate_skill_index(repository)
+
+
+def test_skill_index_rejects_symlinked_output_file(tmp_path: Path) -> None:
+    repository = tmp_path / "repo"
+    skills = repository / "skills"
+    (skills / "demo").mkdir(parents=True)
+    (skills / "demo" / "SKILL.md").write_text(
+        complete_skill("demo"), encoding="utf-8"
+    )
+    outside = tmp_path / "outside-index.md"
+    outside.write_text("keep me", encoding="utf-8")
+    try:
+        (skills / "INDEX.md").symlink_to(outside)
+    except (OSError, NotImplementedError):
+        import pytest
+
+        pytest.skip("Symlinks are not available on this platform.")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="index cannot be a symbolic link"):
+        generate_skill_index(repository)
+    assert outside.read_text(encoding="utf-8") == "keep me"
+
