@@ -296,3 +296,21 @@ def test_skill_index_rejects_symlinked_output_file(tmp_path: Path) -> None:
         generate_skill_index(repository)
     assert outside.read_text(encoding="utf-8") == "keep me"
 
+def test_skill_index_escapes_table_pipes_and_url_encodes_directory_names(
+    tmp_path: Path,
+) -> None:
+    skill_name = "my skill [pro]"
+    skill_dir = tmp_path / "skills" / skill_name
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        complete_skill(skill_name, "Research | verify | report"),
+        encoding="utf-8",
+    )
+
+    output = generate_skill_index(tmp_path)
+    result = output.read_text(encoding="utf-8")
+
+    assert "./my%20skill%20%5Bpro%5D/SKILL.md" in result
+    assert r"[my skill \[pro\]]" in result
+    assert r"Research \| verify \| report" in result
+
