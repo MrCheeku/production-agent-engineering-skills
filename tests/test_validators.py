@@ -314,3 +314,28 @@ def test_skill_index_escapes_table_pipes_and_url_encodes_directory_names(
     assert r"[my skill \[pro\]]" in result
     assert r"Research \| verify \| report" in result
 
+
+def test_skill_index_generation_is_atomic_on_replace_failure(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    skill_dir = tmp_path / "skills" / "demo"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(complete_skill(), encoding="utf-8")
+
+    output = tmp_path / "skills" / "INDEX.md"
+    output.write_text("previous complete index\\n", encoding="utf-8")
+
+    def fail_replace(_source, _destination) -> None:
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr("agent_skills.validators.os.replace", fail_replace)
+
+    import pytest
+
+    with pytest.raises(OSError, match="simulated replace failure"):
+        generate_skill_index(tmp_path)
+
+    assert output.read_text(encoding="utf-8") == "previous complete index\\n"
+    assert list((tmp_path / "skills").glob(".INDEX.md.*.tmp")) == []
+
